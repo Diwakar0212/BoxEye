@@ -24,8 +24,5 @@ User_Management_App/uploads/
 .DS_Store
 Thumbs.db
 
-# Model weights (large file)
-VisionBoxz_ML/best.pt
-
 # Logs
 *.log
