@@ -1,0 +1,31 @@
+# Java / Maven
+User_Management_App/target/
+*.class
+*.jar
+*.war
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Uploads
+User_Management_App/uploads/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Model weights (large file)
+VisionBoxz_ML/best.pt
+
+# Logs
+*.log

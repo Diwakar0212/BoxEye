@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <title>Demo | VisionBox</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .navbar { background-color: #182848; }
+        .navbar-brand, .nav-link { color: white !important; }
+        .upload-zone {
+            border: 3px dashed #adb5bd;
+            border-radius: 12px;
+            padding: 60px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #fff;
+        }
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: #0d6efd;
+            background: #e8f0fe;
+        }
+        .preview-container {
+            position: relative;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #000;
+            min-height: 300px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .preview-container img, .preview-container video {
+            max-width: 100%;
+            max-height: 500px;
+            object-fit: contain;
+        }
+        .result-container {
+            position: relative;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #1a1a2e;
+            min-height: 300px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #aaa;
+        }
+        .result-container img, .result-container video {
+            max-width: 100%;
+            max-height: 500px;
+            object-fit: contain;
+        }
+        .file-info { font-size: 0.85rem; color: #6c757d; }
+        .spinner-border { width: 3rem; height: 3rem; }
+    </style>
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand-lg">
+    <div class="container-fluid">
+        <a class="navbar-brand fw-bold" href="/">📦 VisionBox</a>
+        <div class="collapse navbar-collapse">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item"><a class="nav-link" href="/">Dashboard</a></li>
+                <li class="nav-item"><a class="nav-link" href="/live-camera">🎥 Live Camera</a></li>
+                <li class="nav-item"><a class="nav-link" href="/analytics">📊 Analytics</a></li>
+                <li class="nav-item"><a class="nav-link fw-bold text-info" href="/demo">🖼 Demo</a></li>
+            </ul>
+            <div class="d-flex">
+                <a sec:authorize="isAuthenticated()" href="/logout" class="btn btn-outline-light btn-sm">Logout</a>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<div class="container mt-4">
+    <h3 class="mb-3">Demo - Upload Image or Video</h3>
+    <p class="text-muted">Upload an image or video file to run box detection using the YOLOv8 model.</p>
+
+    <!-- Upload Zone -->
+    <div id="upload-zone" class="upload-zone mb-4" onclick="document.getElementById('fileInput').click();">
+        <input type="file" id="fileInput" accept="image/*,video/*" hidden>
+        <h4 class="text-muted mb-2">📁 Drag & drop a file here</h4>
+        <p class="text-muted">or click to browse — supports images (JPG, PNG) and videos (MP4, AVI, MOV)</p>
+    </div>
+
+    <!-- File Info -->
+    <div id="file-info" class="file-info mb-3" style="display:none;">
+        <span id="file-name" class="fw-semibold"></span>
+        <span id="file-size" class="ms-2"></span>
+        <button class="btn btn-sm btn-outline-danger ms-3" onclick="resetUpload()">Remove</button>
+    </div>
+
+    <!-- Upload Progress -->
+    <div id="upload-progress" class="mb-4" style="display:none;">
+        <div class="progress" style="height: 6px;">
+            <div id="progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%"></div>
+        </div>
+        <small class="text-muted">Uploading...</small>
+    </div>
+
+    <!-- Preview Row -->
+    <div id="preview-row" class="row g-4" style="display:none;">
+        <div class="col-lg-6">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white">
+                    <span>Original</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="preview-container" id="original-preview">
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card shadow-sm">
+                <div class="card-header bg-dark text-white d-flex justify-content-between">
+                    <span>Detection Result</span>
+                    <span id="result-badge" class="badge bg-secondary">Waiting</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="result-container" id="result-preview">
+                        <div class="text-center" id="result-placeholder">
+                            <div class="spinner-border text-light mb-3" role="status" id="detect-spinner" style="display:none;">
+                                <span class="visually-hidden">Processing...</span>
+                            </div>
+                            <p class="mb-0" id="detect-status">Preparing detection...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detection Stats -->
+    <div id="stats-row" class="row g-3 mt-3" style="display:none;">
+        <div class="col-md-3">
+            <div class="card text-center p-3 bg-primary text-white"><h6>Total</h6><h2 id="demo-total" class="fw-bold">0</h2></div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center p-3 bg-success text-white"><h6>Small</h6><h2 id="demo-small" class="fw-bold">0</h2></div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center p-3 bg-warning text-dark"><h6>Medium</h6><h2 id="demo-medium" class="fw-bold">0</h2></div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center p-3 bg-danger text-white"><h6>Large</h6><h2 id="demo-large" class="fw-bold">0</h2></div>
+        </div>
+    </div>
+
+    <!-- Instructions -->
+    <div class="card mt-4 mb-5">
+        <div class="card-header bg-light"><strong>How it works</strong></div>
+        <div class="card-body">
+            <ol class="mb-0">
+                <li>Upload an image or video file above</li>
+                <li>Detection runs automatically using YOLOv8</li>
+                <li>The annotated result with bounding boxes is shown in the Detection Result panel</li>
+                <li>Detection stats (box counts) appear below the preview</li>
+            </ol>
+        </div>
+    </div>
+</div>
+
+<script>
+    let uploadedFile = null;
+
+    const zone = document.getElementById('upload-zone');
+    const fileInput = document.getElementById('fileInput');
+
+    // Drag & Drop
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', e => {
+        e.preventDefault();
+        zone.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) {
+            fileInput.files = e.dataTransfer.files;
+            handleFile(e.dataTransfer.files[0]);
+        }
+    });
+
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files.length > 0) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+        document.getElementById('file-info').style.display = 'block';
+        document.getElementById('file-name').textContent = file.name;
+        document.getElementById('file-size').textContent = `(${(file.size / 1024 / 1024).toFixed(1)} MB)`;
+        uploadFile(file);
+    }
+
+    function uploadFile(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        document.getElementById('upload-progress').style.display = 'block';
+        const bar = document.getElementById('progress-bar');
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/demo/upload');
+        xhr.upload.onprogress = e => {
+            if (e.lengthComputable) bar.style.width = Math.round(e.loaded / e.total * 100) + '%';
+        };
+        xhr.onload = function() {
+            document.getElementById('upload-progress').style.display = 'none';
+            if (xhr.status === 200) {
+                uploadedFile = JSON.parse(xhr.responseText);
+                showPreview(uploadedFile);
+                runDetection(uploadedFile);
+            } else {
+                alert('Upload failed: ' + xhr.responseText);
+            }
+        };
+        xhr.onerror = () => {
+            document.getElementById('upload-progress').style.display = 'none';
+            alert('Upload failed');
+        };
+        xhr.send(formData);
+    }
+
+    function showPreview(fileData) {
+        const container = document.getElementById('original-preview');
+        container.innerHTML = '';
+
+        if (fileData.type === 'image') {
+            const img = document.createElement('img');
+            img.src = fileData.url;
+            container.appendChild(img);
+        } else {
+            const video = document.createElement('video');
+            video.src = fileData.url;
+            video.controls = true;
+            video.style.width = '100%';
+            container.appendChild(video);
+        }
+
+        document.getElementById('preview-row').style.display = 'flex';
+        zone.style.display = 'none';
+
+        // Show spinner in result area
+        document.getElementById('detect-spinner').style.display = 'block';
+        document.getElementById('detect-status').textContent = 'Running YOLOv8 detection...';
+        document.getElementById('result-badge').textContent = 'Processing';
+        document.getElementById('result-badge').className = 'badge bg-warning text-dark';
+    }
+
+    function runDetection(fileData) {
+        fetch('/api/demo/detect', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ filename: fileData.filename })
+        })
+        .then(res => {
+            if (!res.ok) return res.json().then(e => { throw new Error(e.error || 'Detection failed'); });
+            return res.json();
+        })
+        .then(result => {
+            document.getElementById('detect-spinner').style.display = 'none';
+
+            if (result.error) {
+                document.getElementById('detect-status').textContent = 'Error: ' + result.error;
+                document.getElementById('result-badge').textContent = 'Error';
+                document.getElementById('result-badge').className = 'badge bg-danger';
+                return;
+            }
+
+            // Show annotated output
+            const outputFile = result.outputFile;
+            if (outputFile) {
+                const outputUrl = '/api/demo/output/' + outputFile;
+                const container = document.getElementById('result-preview');
+                container.innerHTML = '';
+
+                if (fileData.type === 'image') {
+                    const img = document.createElement('img');
+                    img.src = outputUrl + '?t=' + Date.now();
+                    container.appendChild(img);
+                } else {
+                    const video = document.createElement('video');
+                    video.controls = true;
+                    video.autoplay = true;
+                    video.style.width = '100%';
+                    const source = document.createElement('source');
+                    source.src = outputUrl + '?t=' + Date.now();
+                    source.type = 'video/mp4';
+                    video.appendChild(source);
+                    video.onerror = function() {
+                        container.innerHTML = '<p class="text-warning p-3">Video encoding in progress. <a href="' + outputUrl + '" download class="text-info">Download video</a></p>';
+                    };
+                    container.appendChild(video);
+                }
+
+                document.getElementById('result-badge').textContent = 'Done';
+                document.getElementById('result-badge').className = 'badge bg-success';
+            }
+
+            // Show stats
+            document.getElementById('stats-row').style.display = 'flex';
+            document.getElementById('demo-total').textContent = result.totalCount || 0;
+            document.getElementById('demo-small').textContent = result.smallCount || 0;
+            document.getElementById('demo-medium').textContent = result.mediumCount || 0;
+            document.getElementById('demo-large').textContent = result.largeCount || 0;
+        })
+        .catch(err => {
+            document.getElementById('detect-spinner').style.display = 'none';
+            document.getElementById('detect-status').textContent = 'Error: ' + err.message;
+            document.getElementById('result-badge').textContent = 'Error';
+            document.getElementById('result-badge').className = 'badge bg-danger';
+        });
+    }
+
+    function resetUpload() {
+        uploadedFile = null;
+        fileInput.value = '';
+        document.getElementById('file-info').style.display = 'none';
+        document.getElementById('preview-row').style.display = 'none';
+        document.getElementById('stats-row').style.display = 'none';
+        zone.style.display = 'block';
+        document.getElementById('original-preview').innerHTML = '';
+        document.getElementById('result-preview').innerHTML =
+            '<div class="text-center" id="result-placeholder">' +
+            '<div class="spinner-border text-light mb-3" role="status" id="detect-spinner" style="display:none;"><span class="visually-hidden">Processing...</span></div>' +
+            '<p class="mb-0" id="detect-status">Preparing detection...</p></div>';
+        document.getElementById('result-badge').textContent = 'Waiting';
+        document.getElementById('result-badge').className = 'badge bg-secondary';
+    }
+</script>
+
+</body>
+</html>
